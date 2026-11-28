@@ -514,6 +514,13 @@ window.HELORA_QUIZ_DATA = {
                 { x1: 1450, y1: 1320, x2: 2560, y2: 1440 }  // Parede inferior direita da porta
             ],
             flames: [],
+            candies: [
+                { key: "candy_cake", x: 1280, y: 695, scale: 0.72, anim: "float", name: "Bolo da Sonserina" },
+                { key: "vfx_candy_frog_4f", x: 1025, y: 655, scale: 0.74, anim: "frog_sheet", name: "Sapo de Chocolate & Cupcake" },
+                { key: "candy_lollipops", x: 690, y: 815, scale: 0.72, anim: "wiggle", name: "Pote de Pirulitos Mágicos" },
+                { key: "candy_pasties", x: 1530, y: 665, scale: 0.68, anim: "float", name: "Pastéis & Bolinhos de Caldeirão" },
+                { key: "candy_beans", x: 2040, y: 890, scale: 0.74, anim: "wiggle", name: "Feijõezinhos de Todos os Sabores" }
+            ],
             stars: [
                 { x: 1050, y: 860 }, { x: 1280, y: 860 }, { x: 1520, y: 860 }, { x: 1740, y: 980 }
             ],

@@ -462,6 +462,11 @@
             this.load.image("npc_denis", ASSETS.npc_denis);
             this.load.spritesheet("vfx_fire_4f", ASSETS.vfx_fire_4f, { frameWidth: 128, frameHeight: 128 });
             this.load.spritesheet("vfx_cauldron_4f", ASSETS.vfx_cauldron_4f, { frameWidth: 128, frameHeight: 128 });
+            this.load.spritesheet("vfx_candy_frog_4f", ASSETS.vfx_candy_frog_4f, { frameWidth: 160, frameHeight: 160 });
+            this.load.image("candy_cake", ASSETS.candy_cake);
+            this.load.image("candy_lollipops", ASSETS.candy_lollipops);
+            this.load.image("candy_beans", ASSETS.candy_beans);
+            this.load.image("candy_pasties", ASSETS.candy_pasties);
             this.load.image("mid_train", ASSETS.mid_train);
             this.load.image("mid_train_wheel", ASSETS.mid_train_wheel);
             this.load.image("decor_star", ASSETS.decor_star);
@@ -754,6 +759,14 @@
                     key: "vfx_cauldron_anim",
                     frames: this.anims.generateFrameNumbers("vfx_cauldron_4f", { start: 0, end: 3 }),
                     frameRate: 6.5,
+                    repeat: -1
+                });
+            }
+            if (!this.anims.exists("vfx_candy_frog_anim")) {
+                this.anims.create({
+                    key: "vfx_candy_frog_anim",
+                    frames: this.anims.generateFrameNumbers("vfx_candy_frog_4f", { start: 0, end: 3 }),
+                    frameRate: 5.5,
                     repeat: -1
                 });
             }
@@ -1537,6 +1550,41 @@
                 const cfx = track(this.add.sprite(c.x, c.y + 12, "vfx_cauldron_4f").setOrigin(0.5, 1).setScale(0.82).setDepth(11.9));
                 cfx.play({ key: "vfx_cauldron_anim", startFrame: idx % 4 });
                 this.roomCauldrons.push({ x: c.x, y: c.y, r: c.r, glow: cglow, phase: idx * 1.9 });
+            });
+
+            // Doces mágicos animados e clicáveis na Dedosdemel!
+            (room.candies || []).forEach((cd, idx) => {
+                const cglow = track(this.add.image(cd.x, cd.y - 24, "soft_glow")
+                    .setTint(idx % 2 === 0 ? 0xffe484 : 0x52f29b)
+                    .setScale(0.75)
+                    .setAlpha(0.45)
+                    .setDepth(11.55));
+                const sp = track(this.add.sprite(cd.x, cd.y, cd.key)
+                    .setOrigin(0.5, 1)
+                    .setScale(cd.scale)
+                    .setDepth(11.65)
+                    .setInteractive({ useHandCursor: true }));
+
+                if (cd.anim === "frog_sheet") {
+                    sp.play("vfx_candy_frog_anim");
+                } else if (cd.anim === "wiggle") {
+                    this.tweens.add({ targets: sp, angle: { from: -4, to: 4 }, duration: 1100 + idx * 140, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+                } else {
+                    this.tweens.add({ targets: [sp, cglow], y: "-=7", duration: 1200 + idx * 150, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+                }
+
+                let lastTap = 0;
+                sp.on("pointerdown", () => {
+                    const now = this.time.now;
+                    if (now - lastTap < 1200) return;
+                    lastTap = now;
+                    SoundFX.unlock();
+                    SoundFX.playCollect();
+                    this.burstMagic(cd.x, cd.y - 36, 18);
+                    this.addHousePoints(10, cd.x, cd.y - 42);
+                    this.tweens.add({ targets: sp, scale: cd.scale * 1.18, duration: 150, yoyo: true, ease: "Back.easeOut" });
+                    UI.showBanner(`🍬 ${cd.name}! +10 pts Sonserina!`, 2000);
+                });
             });
         }
 
