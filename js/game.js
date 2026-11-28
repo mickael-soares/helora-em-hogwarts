@@ -463,6 +463,7 @@
             this.load.spritesheet("vfx_fire_4f", ASSETS.vfx_fire_4f, { frameWidth: 128, frameHeight: 128 });
             this.load.spritesheet("vfx_cauldron_4f", ASSETS.vfx_cauldron_4f, { frameWidth: 128, frameHeight: 128 });
             this.load.image("mid_train", ASSETS.mid_train);
+            this.load.image("mid_train_wheel", ASSETS.mid_train_wheel);
             this.load.image("decor_star", ASSETS.decor_star);
             this.load.image("decor_potion", ASSETS.decor_potion);
             this.load.image("prop_platform", ASSETS.prop_platform);
@@ -1045,13 +1046,49 @@
             });
 
             // 9. Expresso de Hogwarts animado cruzando o viaduto de pedra no Vale (a cada 30s!)
-            this.valleyTrain = this.add.image(1820, 1560, "mid_train")
-                .setScale(0.76)
-                .setAngle(-36.5)
-                .setDepth(11.75);
+            this.valleyTrainRig = this.createTrainRig(0.76, true, 11.75);
+            this.valleyTrain = this.valleyTrainRig.container;
+            this.valleyTrain.setPosition(1810, 1580).setAngle(-36.5);
             this.valleyTrainActive = false;
             this.valleyTrainTimer = 4.0; // Primeira passagem em 4s para ver logo!
             this.valleyTrainSteamTimer = 0;
+        }
+
+        createTrainRig(scale, flipX, depth) {
+            const container = this.add.container(0, 0).setScale(scale).setDepth(depth);
+            const body = this.add.image(0, -86, "mid_train").setFlipX(flipX);
+            container.add(body);
+
+            // 5 rodas reais recortadas da locomotiva (2 dianteiras menores + 3 motrizes grandes)
+            const wheelSpecs = [
+                { x: -158, y: -20, s: 0.50, r: 16 },
+                { x: -82,  y: -20, s: 0.50, r: 16 },
+                { x: -27,  y: -34, s: 0.96, r: 30 },
+                { x: 42,   y: -34, s: 0.96, r: 30 },
+                { x: 110,  y: -34, s: 0.96, r: 30 }
+            ];
+            const sign = flipX ? -1 : 1;
+            const wheels = wheelSpecs.map((w) => {
+                const sp = this.add.image(w.x * sign, w.y, "mid_train_wheel").setScale(w.s);
+                container.add(sp);
+                return { sprite: sp, radius: w.r * scale };
+            });
+
+            return { container, wheels, flipX, lastX: 0, lastY: 0 };
+        }
+
+        spinTrainWheels(rig) {
+            if (!rig || !rig.container) return;
+            const dx = rig.container.x - rig.lastX;
+            const dy = rig.container.y - rig.lastY;
+            const dist = Math.hypot(dx, dy);
+            rig.lastX = rig.container.x;
+            rig.lastY = rig.container.y;
+            if (dist < 0.05 || dist > 200) return;
+            const dir = rig.flipX ? 1 : -1;
+            for (const w of rig.wheels) {
+                w.sprite.rotation += dir * (dist / w.radius);
+            }
         }
 
         buildCastleWorldContent() {
@@ -1339,28 +1376,43 @@
                 });
             }
 
-            // Expresso de Hogwarts animado na Estação de Hogsmeade (chega, para 6s, parte e volta a cada 30s!)
-            this.hogsmeadeTrain = this.add.image(2900, 1225, "mid_train")
-                .setScale(0.92)
-                .setFlipX(true)
-                .setDepth(11.75);
+            // Expresso de Hogwarts animado na Estação de Hogsmeade (chega, para 6s, faz a curva exata do trilho e volta a cada 30s!)
+            this.hogsmeadeTrainRig = this.createTrainRig(0.90, false, 11.75);
+            this.hogsmeadeTrain = this.hogsmeadeTrainRig.container;
+            this.hogsmeadeTrain.setPosition(2920, 1310);
             this.hogsmeadeTrainState = "WAITING"; // WAITING | ARRIVING | STOPPED | DEPARTING
             this.hogsmeadeTrainTimer = 2.0; // Primeira chegada em 2s ao entrar em Hogsmeade!
+
+            // Spline acompanhando milimetricamente a curva dos trilhos de Hogsmeade!
+            this.hogsmeadeDepartCurve = new Phaser.Curves.Spline([
+                2040, 1310,
+                1620, 1310,
+                1220, 1310,
+                1115, 1315,
+                1025, 1332,
+                945,  1362,
+                870,  1410,
+                805,  1480,
+                750,  1580
+            ]);
         }
 
         launchValleyTrain() {
             if (!this.valleyTrain || this.valleyTrainActive) return;
             this.valleyTrainActive = true;
-            this.valleyTrain.setPosition(1810, 1570).setAngle(-36.5);
+            this.valleyTrain.setPosition(1810, 1580).setAngle(-36.5);
+            this.valleyTrainRig.lastX = 1810;
+            this.valleyTrainRig.lastY = 1580;
             if (this.activeWorld === "valley" && this.state === "WALKING") {
                 SoundFX.playTrainWhistle();
             }
             this.tweens.add({
                 targets: this.valleyTrain,
                 x: 2790,
-                y: 845,
+                y: 855,
                 duration: 6800,
                 ease: "Linear",
+                onUpdate: () => this.spinTrainWheels(this.valleyTrainRig),
                 onComplete: () => {
                     this.valleyTrainActive = false;
                     this.valleyTrainTimer = 30.0; // Retorna em 30 segundos!
@@ -1371,7 +1423,9 @@
         launchHogsmeadeTrain() {
             if (!this.hogsmeadeTrain || this.hogsmeadeTrainState !== "WAITING") return;
             this.hogsmeadeTrainState = "ARRIVING";
-            this.hogsmeadeTrain.setPosition(2920, 1225).setAngle(0);
+            this.hogsmeadeTrain.setPosition(2920, 1310).setRotation(0);
+            this.hogsmeadeTrainRig.lastX = 2920;
+            this.hogsmeadeTrainRig.lastY = 1310;
             if (this.activeWorld === "hogsmeade") SoundFX.playTrainWhistle();
 
             this.tweens.add({
@@ -1379,30 +1433,32 @@
                 x: 2040,
                 duration: 3400,
                 ease: "Cubic.easeOut",
+                onUpdate: () => this.spinTrainWheels(this.hogsmeadeTrainRig),
                 onComplete: () => {
                     this.hogsmeadeTrainState = "STOPPED";
                     this.time.delayedCall(6000, () => {
                         if (!this.hogsmeadeTrain) return;
                         this.hogsmeadeTrainState = "DEPARTING";
                         if (this.activeWorld === "hogsmeade") SoundFX.playTrainWhistle();
+                        const follower = { t: 0 };
+                        const pt = new Phaser.Math.Vector2();
+                        const tan = new Phaser.Math.Vector2();
                         this.tweens.add({
-                            targets: this.hogsmeadeTrain,
-                            x: 1180,
-                            duration: 3000,
+                            targets: follower,
+                            t: 1,
+                            duration: 5000,
                             ease: "Quad.easeIn",
+                            onUpdate: () => {
+                                this.hogsmeadeDepartCurve.getPoint(follower.t, pt);
+                                this.hogsmeadeDepartCurve.getTangent(follower.t, tan);
+                                this.hogsmeadeTrain.setPosition(pt.x, pt.y);
+                                // A locomotiva aponta para a esquerda (ângulo PI) -> alinha suavemente com a tangente do trilho!
+                                this.hogsmeadeTrain.setRotation(Math.atan2(tan.y, tan.x) - Math.PI);
+                                this.spinTrainWheels(this.hogsmeadeTrainRig);
+                            },
                             onComplete: () => {
-                                this.tweens.add({
-                                    targets: this.hogsmeadeTrain,
-                                    x: 720,
-                                    y: 1520,
-                                    angle: -28,
-                                    duration: 1800,
-                                    ease: "Linear",
-                                    onComplete: () => {
-                                        this.hogsmeadeTrainState = "WAITING";
-                                        this.hogsmeadeTrainTimer = 30.0; // Retorna em 30 segundos!
-                                    }
-                                });
+                                this.hogsmeadeTrainState = "WAITING";
+                                this.hogsmeadeTrainTimer = 30.0; // Retorna em 30 segundos!
                             }
                         });
                     });
@@ -2240,7 +2296,10 @@
                     this.valleyTrainSteamTimer += dt;
                     if (this.valleyTrainSteamTimer > 0.14) {
                         this.valleyTrainSteamTimer = 0;
-                        const puff = this.add.image(this.valleyTrain.x + 70, this.valleyTrain.y - 52, "soft_glow")
+                        const rot = this.valleyTrain.rotation;
+                        const cx = this.valleyTrain.x + Math.cos(rot) * 90 - Math.sin(rot) * (-118);
+                        const cy = this.valleyTrain.y + Math.sin(rot) * 90 + Math.cos(rot) * (-118);
+                        const puff = this.add.image(cx, cy, "soft_glow")
                             .setTint(0xf0f6ff).setScale(Phaser.Math.FloatBetween(0.32, 0.55)).setAlpha(0.68).setDepth(11.9);
                         this.tweens.add({
                             targets: puff, x: puff.x - 45, y: puff.y - 55, scale: 1.15, alpha: 0,
@@ -2258,7 +2317,10 @@
                     this.trainSteamTimer += dt;
                     if (this.trainSteamTimer > 0.18) {
                         this.trainSteamTimer = 0;
-                        const puff = this.add.image(this.hogsmeadeTrain.x - 115, this.hogsmeadeTrain.y - 52, "soft_glow")
+                        const rot = this.hogsmeadeTrain.rotation;
+                        const cx = this.hogsmeadeTrain.x + Math.cos(rot) * (-108) - Math.sin(rot) * (-145);
+                        const cy = this.hogsmeadeTrain.y + Math.sin(rot) * (-108) + Math.cos(rot) * (-145);
+                        const puff = this.add.image(cx, cy, "soft_glow")
                             .setTint(0xeef5ff).setScale(Phaser.Math.FloatBetween(0.34, 0.58)).setAlpha(0.68).setDepth(11.9);
                         this.tweens.add({
                             targets: puff,
